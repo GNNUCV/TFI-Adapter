@@ -1,15 +1,11 @@
 # Checkpoint format
 
-[v0.1.0 weights](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.1.0)
-contain 97 of the 117 files listed below. UrbanSound8K has 40 of 60.
-Both placements are missing seed 42, folds 01 through 10. The manifest
-lists those exact paths under `deferred`.
-
-[v0.2.0 comparison weights](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.2.0)
-include 111 SPA and 117 LoAA files. Each archive follows the same 117-file
-schedule below. SPA is missing UrbanSound8K folds 7, 8 and 9 of the third
-run for both placements. Each file represents one fitted model. The source package
-also supports training MambAdapter.
+Each of the three complete archives follows the 117-file schedule below.
+Download TFI-Adapter and SPA from [v0.3.0](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.3.0)
+and LoAA from [v0.2.0](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.2.0).
+The [download script](../download_weights.py) selects the correct version for each method.
+The original TFI-Adapter and SPA archives remain available for historical runs.
+MambAdapter training is supported separately.
 
 | Task | Placements | Test folds | Seeds | Files |
 |---|---:|---:|---:|---:|
@@ -63,7 +59,13 @@ python -m tfi_adapter.reproduce scores --method loaa --weights LoAA-weights
 ~~~
 
 `python -m tfi_adapter.release TFI-weights` is the strict full-collection
-check. It requires 117 files and will reject v0.1.0 as incomplete.
+check. It requires all 117 files. Use the following commands for the
+two comparison methods.
+
+~~~bash
+python -m tfi_adapter.release SPA-weights --method spa
+python -m tfi_adapter.release LoAA-weights --method loaa
+~~~
 
 This checks the directory inventory, hashes, tensor names, shapes, types,
 finite values, frozen language token, score arithmetic and fold coverage.

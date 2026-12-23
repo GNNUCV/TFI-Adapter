@@ -8,7 +8,7 @@ contains four trainable methods for the Audio Spectrogram Transformer (AST)
 and the multilingual Whisper-small encoder.
 
 **[Reproduce the main results](#reproduce-the-main-results)**
-· [Release notes](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.2.0)
+· [Release notes](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.3.0)
 · [Data and training settings](docs/experiments.md)
 
 Each trained checkpoint covers one split and one run. Download only the
@@ -17,13 +17,13 @@ counts. Obtain pretrained backbones and audio from their original providers.
 
 | Trained weights | AST | Whisper-small | Total |
 |---|---:|---:|---:|
-| [TFI-Adapter](https://github.com/GNNUCV/TFI-Adapter/releases/download/v0.1.0/TFI-Adapter-weights-v0.1.0.zip) | 82/102 | 15/15 | 97/117 |
-| [SPA](https://github.com/GNNUCV/TFI-Adapter/releases/download/v0.2.0/SPA-weights-v0.2.0.zip) | 96/102 | 15/15 | 111/117 |
+| [TFI-Adapter](https://github.com/GNNUCV/TFI-Adapter/releases/download/v0.3.0/TFI-Adapter-weights-v0.3.0.zip) | 102/102 | 15/15 | 117/117 |
+| [SPA](https://github.com/GNNUCV/TFI-Adapter/releases/download/v0.3.0/SPA-weights-v0.3.0.zip) | 102/102 | 15/15 | 117/117 |
 | [LoAA](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.2.0) | 102/102 | 15/15 | 117/117 |
 
-For both placements on UrbanSound8K, the third TFI-Adapter run is pending
-and the third SPA run lacks folds 7, 8 and 9. Each manifest lists the
-missing files. MambAdapter is available as a training baseline only.
+The three archives contain **351 trained checkpoints**. Each method covers
+both AST placements and all five Whisper languages. MambAdapter is available
+as a training baseline only.
 
 | Method | Training flag | Implementation |
 |---|---|---|
@@ -67,85 +67,59 @@ downloads training data.
 
 ### 1. Verify the weights and recompute the reported scores
 
-Trained weights are provided under **Assets**. GitHub's automatic source
-archives contain code only. Use the following Linux commands to download and verify TFI-Adapter.
+The [downloader](download_weights.py) verifies the SHA-256 of every archive.
+Run it from the repository root. To download one method, pass only `tfi`,
+`spa` or `loaa` and use the corresponding extraction and scoring commands.
+The source ZIP on GitHub contains code only.
 
 ~~~bash
-release=https://github.com/GNNUCV/TFI-Adapter/releases/download/v0.1.0
-file=TFI-Adapter-weights-v0.1.0.zip
-curl -fL --retry 3 "$release/$file" -o "$file"
-curl -fL --retry 3 "$release/$file.sha256" -o "$file.sha256"
-sha256sum --check "$file.sha256" && python -m zipfile -e "$file" .
-python -m tfi_adapter.reproduce scores > archived.csv
-cat archived.csv
-~~~
-
-**Comparison weights**
-
-Run the following commands from the repository root. The standard-library
-[downloader](download_weights.py) checks SHA-256 digests and joins the 20 LoAA
-parts into one ZIP. It reuses verified parts if interrupted. Pass only
-`spa` or `loaa` to fetch a single baseline. The same downloader accepts `tfi`.
-
-~~~bash
-python download_weights.py spa loaa
-python -m zipfile -e SPA-weights-v0.2.0.zip .
+python download_weights.py tfi spa loaa
+python -m zipfile -e TFI-Adapter-weights-v0.3.0.zip .
+python -m zipfile -e SPA-weights-v0.3.0.zip .
 python -m zipfile -e LoAA-weights-v0.2.0.zip .
+python -m tfi_adapter.reproduce scores --method tfi > tfi.csv
 python -m tfi_adapter.reproduce scores --method spa > spa.csv
 python -m tfi_adapter.reproduce scores --method loaa > loaa.csv
 ~~~
 
-For manual downloads, place all files from `LoAA-weights-v0.2.0.zip.001` through
-`.020` in the same directory, then run `python download_weights.py loaa`
-there. Verified local files require no network access. Keep the numbered
-parts until the combined ZIP passes its SHA-256 check.
+The full TFI-Adapter and SPA archives are in [v0.3.0](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.3.0).
+The downloader joins the 20 LoAA parts from [v0.2.0](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.2.0)
+and reuses verified parts if interrupted. For a manual LoAA download, put
+`LoAA-weights-v0.2.0.zip.001` through `.020` in the same directory and run
+`python download_weights.py loaa` there. Verified local files require no network.
 
-The `scores` command verifies the selected archive and recomputes
-accuracy and word error rate (WER) from the stored counts without running
-inference. The TFI-Adapter rows can be checked against these values.
+### Archived scores
 
-| Classification, accuracy (%) | ESC-50 | UrbanSound8K | GSC-35 | FSC |
-|---|---:|---:|---:|---:|
-| Pfeiffer | 86.50 ± 0.45 | 2 of 3 runs | 94.12 ± 0.04 | 96.65 ± 0.21 |
-| Houlsby | 88.97 ± 0.64 | 2 of 3 runs | 94.49 ± 0.37 | 96.99 ± 0.15 |
+The `scores` command verifies the extracted files and recomputes the metrics
+from the recorded counts. See step 2 for inference with the original audio.
+The tables show means and sample standard deviations across three runs.
+Fold accuracies are averaged within each run. For the final column, first
+average the four tasks or five languages with equal weight within each run,
+then compute the mean and standard deviation across runs.
 
-| Recognition, WER (%) | AB | CKB | EO | KAB | RW | Mean |
-|---|---:|---:|---:|---:|---:|---:|
-| Whisper-small | 55.1 ± 1.1 | 49.7 ± 1.0 | 21.0 ± 0.5 | 59.8 ± 0.8 | 65.9 ± 0.4 | 50.3 ± 0.3 |
-
-Each fold has equal weight within a run. The summary reports the mean and
-sample standard deviation across three runs. The five-language mean gives
-each language equal weight. Its variability is across repetition positions.
-The [checkpoint guide](docs/checkpoints.md) records the KAB exception.
-Incomplete runs and incomplete three-run aggregates stay blank. The
-four-task AST mean is omitted until all three UrbanSound8K runs are
-available for that placement. **UrbanSound8K uses the test
-split to select the epoch.**
-
-### Archived comparison scores
-
-The following values come from the checkpoint counts in the
-[v0.2.0 archives](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.2.0).
-Each complete task reports the mean and sample standard deviation over
-three runs. The AST columns show accuracy (%). The Whisper columns show
-word error rate (%). A fraction indicates available folds. A dash marks an
-aggregate that requires additional runs.
+**AST classification accuracy (%)** · Higher is better.
 
 | Method | Placement | ESC-50 | UrbanSound8K | GSC-35 | FSC | Mean |
 |---|---|---:|---:|---:|---:|---:|
-| SPA | Pfeiffer | 84.65 ± 0.74 | 27/30 folds | 90.69 ± 0.22 | 72.52 ± 0.63 | — |
+| TFI-Adapter | Pfeiffer | 86.50 ± 0.45 | 84.58 ± 0.29 | 94.12 ± 0.04 | 96.65 ± 0.21 | 90.46 ± 0.06 |
+| SPA | Pfeiffer | 84.65 ± 0.74 | 83.21 ± 0.35 | 90.69 ± 0.22 | 72.52 ± 0.63 | 82.77 ± 0.42 |
 | LoAA | Pfeiffer | 86.93 ± 0.78 | 84.53 ± 0.25 | 94.85 ± 0.14 | 96.22 ± 0.85 | 90.63 ± 0.36 |
-| SPA | Houlsby | 85.82 ± 0.43 | 27/30 folds | 91.28 ± 0.02 | 73.09 ± 1.68 | — |
+| TFI-Adapter | Houlsby | 88.97 ± 0.64 | 85.65 ± 0.56 | 94.49 ± 0.37 | 96.99 ± 0.15 | 91.52 ± 0.36 |
+| SPA | Houlsby | 85.82 ± 0.43 | 83.62 ± 0.18 | 91.28 ± 0.02 | 73.09 ± 1.68 | 83.45 ± 0.29 |
 | LoAA | Houlsby | 87.17 ± 0.42 | 84.42 ± 0.65 | 96.03 ± 0.13 | 98.59 ± 0.33 | 91.55 ± 0.06 |
+
+**Whisper-small word error rate (%)** · Lower is better.
 
 | Method | AB | CKB | EO | KAB | RW | Mean |
 |---|---:|---:|---:|---:|---:|---:|
+| TFI-Adapter | 55.1 ± 1.1 | 49.7 ± 1.0 | 21.0 ± 0.5 | 59.8 ± 0.8 | 65.9 ± 0.4 | 50.3 ± 0.3 |
 | SPA | 59.0 ± 0.6 | 52.4 ± 0.5 | 23.0 ± 0.3 | 64.5 ± 0.8 | 68.3 ± 0.5 | 53.5 ± 0.4 |
 | LoAA | 57.3 ± 0.2 | 52.1 ± 0.5 | 23.9 ± 0.5 | 64.1 ± 0.4 | 69.5 ± 1.4 | 53.4 ± 0.5 |
 
-To reproduce these tables, run the two baseline `scores` commands above.
-US8K uses test accuracy to select the checkpoint. Other classification
-tasks use validation accuracy. Speech recognition uses development WER.
+**UrbanSound8K uses test accuracy to select the epoch.** Its scores are
+test-selected. The other classification tasks use validation accuracy.
+Speech recognition uses development WER. See the [checkpoint guide](docs/checkpoints.md)
+for the split and run identifiers.
 
 ### 2. Run fresh inference on the test sets
 
@@ -161,8 +135,8 @@ data/CL-MASR/            TFI-weights/     SPA-weights/     LoAA-weights/
 
 Each command below is independent. Use a new output directory for each run.
 The first lists jobs only. The next evaluates all five ESC-50 folds for
-each of three runs in one placement. The last two evaluate the available
-82 classification and 15 recognition checkpoints.
+each of three runs in one placement. The last two evaluate all
+102 classification and 15 recognition checkpoints, respectively.
 
 ~~~bash
 python -m tfi_adapter.reproduce test --plan
@@ -192,8 +166,8 @@ devices and numerical precision.
 ### 3. Retrain TFI-Adapter or the comparison methods
 
 Training starts from the pretrained backbone and requires no released adapter
-weights. A full TFI training plan covers all 117 jobs, including the missing
-UrbanSound8K runs. Review the plan before launching a long experiment.
+weights. A full training plan covers 117 jobs per method. Review the plan
+before launching a long experiment.
 
 ~~~bash
 python -m tfi_adapter.reproduce train --method tfi --plan

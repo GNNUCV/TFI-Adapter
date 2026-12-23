@@ -11,10 +11,10 @@ import urllib.request
 BASE = "https://github.com/GNNUCV/TFI-Adapter/releases/download"
 # Filename, version, size in bytes, SHA-256 of the reconstructed ZIP.
 ARCHIVES = {
-    "tfi": ("TFI-Adapter-weights-v0.1.0.zip", "v0.1.0", 89453536,
-            "98cf357f8d7ee8daedb4a1bcb0c63392bcabdac45b7e219369dd7055b7b19996"),
-    "spa": ("SPA-weights-v0.2.0.zip", "v0.2.0", 93242373,
-            "12987ac9018d7035edc24048be7c66f6c7026f7374e413c9ce45658f9ffca378"),
+    "tfi": ("TFI-Adapter-weights-v0.3.0.zip", "v0.3.0", 94991821,
+            "c7f4f3251f400eb6e762ba6d4a9dfb3708704eada31a94bfab63581aead41aea"),
+    "spa": ("SPA-weights-v0.3.0.zip", "v0.3.0", 94627049,
+            "b7cbc533da7dcf6d85c8f3d29b03a964bdb687d77db0ec7ac93dcc01d329c587"),
     "loaa": ("LoAA-weights-v0.2.0.zip", "v0.2.0", 1216971746,
              "49dcaf219ccac1a4fd90dcdf6f3de5849c6063013d10ce4c5c4bb42c72f78d50"),
 }
