@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+type: software
+title: "TFI-Adapter: Lightweight Time-Frequency Interaction for Parameter-Efficient Audio and Speech Adaptation"
+message: "Please cite this software and the original methods used in your experiments."
+version: "0.1.0"
+repository-code: "https://github.com/GNNUCV/TFI-Adapter"
+authors:
+  - name: "TFI-Adapter project"

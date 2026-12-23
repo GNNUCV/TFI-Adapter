@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tfi-adapter"
+version = "0.1.0"
+description = "Time-frequency interaction adapters for AST and Whisper-small"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch==2.5.1",
+    "torchaudio==2.5.1",
+    "transformers==4.46.3",
+    "numpy>=1.26,<2",
+    "safetensors>=0.4.5",
+    "soundfile>=0.12,<0.14",
+    "librosa>=0.10,<0.12",
+]
+
+[project.urls]
+Repository = "https://github.com/GNNUCV/TFI-Adapter"
+
+[project.scripts]
+tfi-train = "tfi_adapter.train:main"
+tfi-predict = "tfi_adapter.predict:main"
+tfi-evaluate = "tfi_adapter.evaluate:main"
+
+[tool.setuptools]
+packages = ["tfi_adapter"]
+
+[tool.setuptools.package-data]
+tfi_adapter = ["labels.json"]
