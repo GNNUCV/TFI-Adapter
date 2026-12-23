@@ -1,5 +1,10 @@
 # Checkpoint format
 
+[v0.1.0 weights](https://github.com/GNNUCV/TFI-Adapter/releases/tag/v0.1.0)
+contain 97 of the 117 files listed below. UrbanSound8K has 40 of 60.
+Both placements are missing seed 42, folds 01 through 10. The manifest
+lists those exact paths under `deferred`.
+
 The companion archive targets 117 scaled TFI-Adapter files. Each corresponds
 to a fitted model, not an average of weights. SPA, LoAA and MambAdapter are
 available as source baselines. Their weights are outside this collection.
@@ -45,9 +50,14 @@ the SHA-256 of the local `model.safetensors`. Use these exact base files.
 | MIT/ast-finetuned-audioset-10-10-0.4593 | `ae0c1e2ad4e1381d851fa9bf298ba13ebc9c5a914cdee2dbe427a6583869924d` |
 | openai/whisper-small | `1d7734884874f1a1513ed9aa760a4f8e97aaa02fd6d93a3a85d27b2ae9ca596b` |
 
+To verify v0.1.0 and recalculate the archived scores, run:
+
 ~~~bash
-python -m tfi_adapter.release TFI-weights
+python -m tfi_adapter.reproduce scores --weights TFI-weights
 ~~~
+
+`python -m tfi_adapter.release TFI-weights` is the strict full-collection
+check. It requires 117 files and will reject v0.1.0 as incomplete.
 
 This checks the directory inventory, hashes, tensor names, shapes, types,
 finite values, frozen language token, score arithmetic and fold coverage.
@@ -77,14 +87,16 @@ print(spec["task"], model.trainable_count())
   random number generator to reproduce the vector bit for bit. All
   remaining pretrained tensors come from the original Whisper-small model.
 * Local training outputs use `tfi-local-run-v1` metadata. The CLI accepts
-  both local runs and released files. Only the complete TFI release uses
-  the strict `tfi-adapter-v1` manifest.
+  both local runs and released files. The release uses a `tfi-adapter-v1`
+  manifest with a completeness flag.
 * The score file averages fold percentages equally within each seed, then
   reports the mean and sample standard deviation across three runs per task.
-  Blank seed cells indicate that a run is outside the selected set.
-  The macro WER is the unweighted mean of the five language means. Only
-  seeds 10 and 13 are common to all five languages. Do not pair KAB 55 with
-  the other languages' seed 42 to estimate variation across seeds. Accuracy
+  Blank seed cells indicate an unavailable run or a seed outside the selected set.
+  Macro WER is the unweighted mean of the five language means. For its
+  sample SD, average the languages within each repetition, then take the SD
+  across repetitions. Only the first two repetitions share a seed across
+  all five languages. The third uses KAB 55 and the other languages' seed
+  42, so it is not a matched-seed comparison. Accuracy
   uses correct examples divided by examples. WER uses total word errors
   divided by reference words. US8K selects the best test epoch. Source
   scores are recorded at export time and may differ from new runs.
