@@ -12,30 +12,22 @@ import subprocess
 import sys
 
 from . import METHODS
-from .release import ALL, LANGS, LAYOUTS, SEEDS, TASKS, check, read, task_seeds, verify
+from .release import (
+    ALL, LANGS, LAYOUTS, TASKS, WEIGHT_DIRS, check, jobs as schedule, read, run_spec, verify,
+)
 
 DATA = dict(esc50="ESC-50", us8k="UrbanSound8K", gsc35="GSC", fsc="FSC")
 GROUPS = {"all": (*TASKS, *LANGS), "ast": tuple(TASKS), "whisper": LANGS}
 
 
-def schedule(method):
-    """The third TFI run for KAB has a different identifier from the controls."""
-    for job in ALL.values():
-        if method != "tfi" and job.task == "kab":
-            job = job._replace(seed=SEEDS[task_seeds("kab").index(job.seed)])
-        yield job
-
-
-def inventory(directory):
+def inventory(directory, method="tfi"):
     import torch
 
     torch.set_num_threads(min(2, torch.get_num_threads()))
-    count = verify(directory, allow_partial=True)
+    count = verify(directory, allow_partial=True, method=method)
     index = read(directory / "manifest.json")
     records = index["checkpoints"]
-    missing = set(ALL) - set(records)
-    check(set(index.get("deferred", [])) == missing, "Undeclared or inconsistent missing files")
-    print(f"Verified {count}/{len(ALL)} checkpoints. Missing: {len(missing)}.", file=sys.stderr)
+    print(f"Verified {count}/{len(ALL)} checkpoints. Missing: {len(ALL)-count}.", file=sys.stderr)
     return records
 
 
@@ -130,7 +122,7 @@ def measure(args, jobs):
         for job in subset:
             model, spec = load_model(base, args.weights / job.path, device)
             try:
-                check(spec == job.spec(), "Checkpoint does not match the requested run")
+                check(spec == run_spec(job, args.method), "Checkpoint does not match the requested run")
                 result = evaluate(model, loader, tok, bf16=bf16)
             finally:
                 model.remove()
@@ -151,10 +143,10 @@ def main():
     p.add_argument("action", choices=("scores", "test", "train"))
     p.add_argument("--task", choices=(*GROUPS, *TASKS, *LANGS), default="all")
     p.add_argument("--placement", choices=LAYOUTS)
-    p.add_argument("--method", choices=METHODS, default="tfi", help="Training only")
+    p.add_argument("--method", choices=METHODS, default="tfi", help="MambAdapter is training only")
     p.add_argument("--seed", type=int)
     p.add_argument("--fold", type=int)
-    p.add_argument("--weights", type=Path, default=Path("TFI-weights"))
+    p.add_argument("--weights", type=Path, help="Extracted weight folder for the selected method")
     p.add_argument("--ast-base", type=Path, default=Path("models/ast"))
     p.add_argument("--whisper-base", type=Path, default=Path("models/whisper-small"))
     p.add_argument("--data-root", type=Path, default=Path("data"))
@@ -166,8 +158,11 @@ def main():
     p.add_argument("--plan", action="store_true", help="List selected jobs without running them")
     p.add_argument("--out", type=Path, help="New directory for fresh test or training results")
     args = p.parse_args()
-    if args.action != "train" and args.method != "tfi":
-        p.error("Only TFI weights are distributed. Use train for baselines.")
+    if args.action != "train":
+        if args.method not in WEIGHT_DIRS:
+            p.error("No MambAdapter weights are distributed. Use train to fit this baseline.")
+        if args.weights is None:
+            args.weights = Path(WEIGHT_DIRS[args.method])
     if args.data and args.task in GROUPS:
         p.error("Use --data-root for task groups or select one task with --task.")
     if args.action == "scores" and args.out:
@@ -175,7 +170,7 @@ def main():
     if args.action != "scores" and not args.plan and not args.out:
         p.error("Specify a new --out directory for test or train.")
     tasks = GROUPS.get(args.task, (args.task,))
-    archive = None if args.action == "train" else inventory(args.weights)
+    archive = None if args.action == "train" else inventory(args.weights, args.method)
     selected = [j for j in schedule(args.method)
                 if j.task in tasks
                 and (args.placement is None or j.layout == args.placement)

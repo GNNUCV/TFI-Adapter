@@ -1,4 +1,4 @@
-"""Storage contract for the selected TFI weights. No training or network access."""
+"""Verify released TFI-Adapter, SPA and LoAA checkpoints offline."""
 
 from __future__ import annotations
 
@@ -127,23 +127,52 @@ class Job(NamedTuple):
         )
 
 
-def task_seeds(task):
-    """Use the actual seed identifiers of the released TFI runs."""
-    return KAB_SEEDS if task == "kab" else SEEDS
+def task_seeds(task, method="tfi"):
+    """Use the run identifiers recorded for each method."""
+    return KAB_SEEDS if method == "tfi" and task == "kab" else SEEDS
 
 
-def jobs():
+def jobs(method="tfi"):
     for task, (_, _, folds) in TASKS.items():
         for layout in LAYOUTS:
-            for seed in task_seeds(task):
+            for seed in task_seeds(task, method):
                 for fold in range(1, folds + 1) if folds > 1 else (0,):
                     yield Job(task, layout, seed, fold)
     for lang in LANGS:
-        for seed in task_seeds(lang):
+        for seed in task_seeds(lang, method):
             yield Job(lang, "pfeiffer", seed)
 
 
 ALL = {j.path: j for j in jobs()}
+WEIGHT_DIRS = {"tfi": "TFI-weights", "spa": "SPA-weights", "loaa": "LoAA-weights"}
+
+
+def run_spec(job, method):
+    if method == "tfi":
+        return job.spec()
+    from .runtime import configure
+
+    return configure(job.task, method, job.layout, job.seed, job.fold)
+
+
+def baseline_shapes(job, method):
+    """Shapes of the shared SPA projections and the layer-specific LoAA kernels."""
+    check(method in ("spa", "loaa"), "Unknown comparison checkpoint")
+    rank = run_spec(job, method)["rank"]
+    expected = {k: v for k, v in shapes(job).items()
+                if k.startswith(("backbone.", "head.")) or k == "language_embedding"}
+    if job.kind == "whisper" and method == "spa":
+        expected.update({f"core.{i}.weight": (rank, rank) for i in range(12)})
+    for prefix in (("", "attention_site.") if job.layout == "houlsby" else ("",)):
+        expected[prefix + "scale"] = (12,)
+        for side, shape in (("down", (rank, 768)), ("up", (768, rank))):
+            if method == "spa":
+                expected[prefix + side + ".weight"] = shape
+            else:
+                kernel = (3,) if job.kind == "whisper" else ((1, 3) if prefix else (3, 1))
+                for layer in range(12):
+                    expected[f"{prefix}{side}.{layer}.weight"] = shape + kernel
+    return expected
 
 
 def shapes(job):
@@ -178,10 +207,10 @@ def shapes(job):
     return result
 
 
-def validate(job, state):
+def validate(job, state, method="tfi"):
     import torch
 
-    expected = shapes(job)
+    expected = shapes(job) if method == "tfi" else baseline_shapes(job, method)
     check(
         state.keys() == expected.keys(),
         f"Tensor set mismatch: missing {sorted(expected.keys() - state.keys())}, "
@@ -195,17 +224,18 @@ def validate(job, state):
             and bool(torch.isfinite(v).all()),
             f"Bad tensor {k}",
         )
-        if k.endswith("up.weight") or k.endswith("theta") or k.endswith("gate"):
+        if k.endswith(("up.weight", "theta", "gate")) or k.startswith(("up.", "attention_site.up.")):
             check(bool(v.count_nonzero()), f"Zero {k}. Check that training finished.")
     if job.kind == "whisper":
         check(
             tensor_sha(state["language_embedding"]) == LANGUAGE_TOKEN_HASHES[job.seed],
             f"Frozen language token does not match the training record for seed {job.seed}",
         )
-    check(
-        sum(v.numel() for k, v in state.items() if k != "language_embedding") == job.trainable,
-        "Unexpected trainable parameter count",
-    )
+    if method == "tfi":
+        check(
+            sum(v.numel() for k, v in state.items() if k != "language_embedding") == job.trainable,
+            "Unexpected trainable parameter count",
+        )
 
 
 def open_weights(path, expected_job=None):
@@ -225,7 +255,7 @@ def open_weights(path, expected_job=None):
     return job, state
 
 
-def summary_csv(rows):
+def summary_csv(rows, method="tfi"):
     """Fold means within seed, then the sample standard deviation across seeds."""
     block = io.StringIO(newline="")
     writer = csv.writer(block, lineterminator="\n")
@@ -244,9 +274,9 @@ def summary_csv(rows):
     )
     for task in (*TASKS, *LANGS):
         for layout in LAYOUTS if task in TASKS else ("pfeiffer",):
-            group = [j for j in ALL.values() if j.task == task and j.layout == layout]
+            group = [j for j in jobs(method) if j.task == task and j.layout == layout]
             by_seed = {}
-            for seed in task_seeds(task):
+            for seed in task_seeds(task, method):
                 expected = [j.path for j in group if j.seed == seed]
                 scores = [rows[p]["score_pct"] for p in expected if p in rows]
                 by_seed[seed] = (
@@ -273,14 +303,18 @@ def summary_csv(rows):
     return block.getvalue()
 
 
-def verify(directory, *, allow_partial=False):
+def verify(directory, *, allow_partial=False, method="tfi"):
+    check(method in WEIGHT_DIRS, "No checkpoint release for this method")
+    planned = {j.path: j for j in jobs(method)}
     root = Path(directory)
     index = read(root / "manifest.json")
-    check(index["format"] == FORMAT and index["expected"] == len(ALL), "Unknown release")
+    check(index["format"] == FORMAT and index["expected"] == len(planned), "Unknown release")
     rows = index["checkpoints"]
-    check(bool(rows) and set(rows) <= set(ALL), "No checkpoints or unknown checkpoint names")
-    check(index["complete"] is (len(rows) == len(ALL)), "Incorrect completeness flag")
-    check(allow_partial or index["complete"], f"Incomplete collection: {len(rows)}/{len(ALL)}")
+    check(bool(rows) and set(rows) <= set(planned), "No checkpoints or unknown checkpoint names")
+    check(index["complete"] is (len(rows) == len(planned)), "Incorrect completeness flag")
+    check(sorted(index.get("deferred", [])) == sorted(set(planned) - set(rows)),
+          "Undeclared or inconsistent missing files")
+    check(allow_partial or index["complete"], f"Incomplete collection: {len(rows)}/{len(planned)}")
     files = {str(p.relative_to(root).as_posix()) for p in root.rglob("*") if p.is_file()}
     check(not any(p.is_symlink() for p in root.rglob("*")), "Symlinks are not part of a release")
     check(
@@ -290,9 +324,9 @@ def verify(directory, *, allow_partial=False):
     sums = "".join(f"{sha256(root/p)}  {p}\n" for p in sorted(files - {"SHA256SUMS"}))
     check(read_text(root / "SHA256SUMS") == sums, "SHA256SUMS does not match file contents")
     for path, row in rows.items():
-        job = ALL[path]
+        job = planned[path]
         check(row["sha256"] == sha256(root / path), f"Weight hash mismatch: {path}")
-        check(row["config"] == job.spec(), f"Config mismatch: {path}")
+        check(row["config"] == run_spec(job, method), f"Config mismatch: {path}")
         low = 0 if job.task == "esc50" else 1
         high = {"esc50": 50, "us8k": 30, "gsc35": 75, "fsc": 75}.get(job.task, 15)
         check(type(row["epoch"]) is int and low <= row["epoch"] <= high, "Invalid selected epoch")
@@ -310,15 +344,25 @@ def verify(directory, *, allow_partial=False):
         )
         if job.kind == "ast":
             check(row["numerator"] <= row["denominator"] == job.test_size, "Wrong AST counts")
-        open_weights(root / path, job)
-    check(read_text(root / "scores.csv") == summary_csv(rows), "Unexpected summary")
+        if method == "tfi":
+            open_weights(root / path, job)
+        else:
+            from .runtime import read_adapter
+
+            config, state = read_adapter(root / path)
+            check(config == row["config"], f"Wrong method, task or run: {path}")
+            validate(job, state, method)
+    check(read_text(root / "scores.csv") == summary_csv(rows, method), "Unexpected summary")
     return len(rows)
 
 
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Verify the extracted TFI checkpoint directory.")
+    parser = argparse.ArgumentParser(description="Verify an extracted checkpoint directory.")
     parser.add_argument("directory")
+    parser.add_argument("--method", choices=WEIGHT_DIRS, default="tfi")
+    parser.add_argument("--allow-partial", action="store_true")
     args = parser.parse_args()
-    print(f"Verified {verify(args.directory)}/{len(ALL)} checkpoints.")
+    count = verify(args.directory, method=args.method, allow_partial=args.allow_partial)
+    print(f"Verified {count}/{len(ALL)} checkpoints.")

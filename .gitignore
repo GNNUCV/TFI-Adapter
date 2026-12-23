@@ -40,7 +40,12 @@ checkpoints/
 models/
 wandb/
 TFI-weights*/
+SPA-weights*/
+LoAA-weights*/
+Baseline-private-*/
+export_baselines.py
 TFI-stage*/
 TFI-private-*/
 export_tfi.py
 overrides.json
+*.zip.[0-9][0-9][0-9]

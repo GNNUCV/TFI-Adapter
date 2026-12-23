@@ -30,6 +30,29 @@ def rejected(fn):
     raise AssertionError("Invalid input was accepted")
 
 
+def comparison_checkpoints():
+    from tfi_adapter.release import baseline_shapes, jobs, run_spec
+
+    budgets = {"spa": (44556, 87576, 1118988), "loaa": (2010636, 4019736, 1105932)}
+    for method, counts in budgets.items():
+        planned = list(jobs(method))
+        assert len({job.path for job in planned}) == 117
+        for job in planned:
+            assert run_spec(job, method)["learnable_scale"]
+            shapes_for_job = baseline_shapes(job, method)
+            n = sum(torch.Size(v).numel() for k, v in shapes_for_job.items()
+                    if k != "language_embedding" and not k.startswith("head."))
+            index = 2 if job.kind == "whisper" else int(job.layout == "houlsby")
+            assert n == counts[index]
+        sample = Job("esc50", "houlsby", 10, 5)
+        state = {k: torch.ones(s) for k, s in baseline_shapes(sample, method).items()}
+        validate(sample, state, method)
+        other = "loaa" if method == "spa" else "spa"
+        rejected(lambda: validate(sample, state, other))
+        del state["attention_site.scale"]
+        rejected(lambda: validate(sample, state, method))
+
+
 def inventory():
     assert len(ALL) == 117
     assert sum(j.kind == "ast" for j in ALL.values()) == 102
@@ -130,6 +153,7 @@ def targets():
 if __name__ == "__main__":
     torch.set_num_threads(2)
     inventory()
+    comparison_checkpoints()
     release_seeds()
     urban_protocol()
     targets()

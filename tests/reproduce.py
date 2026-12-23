@@ -23,6 +23,10 @@ def main():
         )
         values = {j.path: j.fold + j.seed / 2 for j in planned}
         table = rows(values, method)
+        archived = summary_csv({path: {"score_pct": val} for path, val in values.items()}, method)
+        for item in csv.DictReader(StringIO(archived)):
+            result = table[item["task"], item["placement"]]
+            assert all(item[k] == v for k, v in result.items())
         assert table["esc50", "pfeiffer"]["seed10"] == "8.000000"
         assert len(table) == 16
         assert table["asr_avg", "pfeiffer"]["files"] == "15"
